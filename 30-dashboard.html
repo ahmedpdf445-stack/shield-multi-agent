@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHIELD // Multi-Agent Cyber Defense Army</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: radial-gradient(1200px 600px at 80% -10%, #1a2a3a55, transparent), #070b10; color: #c9d6e2;
+         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .grid-bg { background-image: linear-gradient(#ffffff06 1px, transparent 1px), linear-gradient(90deg, #ffffff06 1px, transparent 1px);
+             background-size: 32px 32px; }
+  .panel { background: #0d141c; border: 1px solid #1d2b3a; border-radius: 6px; }
+  .glow-orange { box-shadow: 0 0 18px #fa582d33; }
+  .term { background: #05080c; border: 1px solid #14202c; height: 150px; overflow-y: auto; font-size: 11px; line-height: 1.5; }
+  .st-IDLE{color:#6b7c8f;border-color:#6b7c8f55} .st-SCANNING{color:#22d3ee;border-color:#22d3ee66}
+  .st-ANALYZING{color:#a78bfa;border-color:#a78bfa66} .st-REPORTING{color:#fbbf24;border-color:#fbbf2466}
+  .st-WAITING{color:#fb923c;border-color:#fb923c66} .st-DONE{color:#34d399;border-color:#34d39966}
+  .pulse { animation: pulse 1.2s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .45; } }
+  .sev { display:inline-block; min-width: 2.2rem; text-align:center; border-radius:3px; font-weight:700; padding:1px 6px; color:#05080c; }
+  .sev-red{background:#ef4444} .sev-orange{background:#f97316} .sev-yellow{background:#facc15} .sev-green{background:#22c55e}
+  .row-red{border-left:3px solid #ef4444} .row-orange{border-left:3px solid #f97316}
+  .row-yellow{border-left:3px solid #facc15} .row-green{border-left:3px solid #22c55e}
+  .dot { width:8px;height:8px;border-radius:50%;background:#1d2b3a;display:inline-block }
+  .dot.on { background:#fa582d; box-shadow:0 0 8px #fa582d }
+  .dot.past { background:#7c3a28 }
+  .l-warn{color:#fbbf24} .l-error{color:#f87171} .l-state{color:#4b6a85}
+</style>
+</head>
+<body class="min-h-screen grid-bg">
+<div class="max-w-7xl mx-auto px-5 py-5">
+
+  <header class="flex flex-wrap items-center justify-between gap-4 mb-5">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded flex items-center justify-center glow-orange" style="background:#fa582d">
+        <svg viewBox="0 0 24 24" class="w-6 h-6" fill="#070b10"><path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5l-8-3Zm0 3.2 5 1.9V11c0 3.5-2.2 6.6-5 7.9-2.8-1.3-5-4.4-5-7.9V7.1l5-1.9Z"/></svg>
+      </div>
+      <div>
+        <h1 class="text-xl font-bold tracking-widest text-white">SHIELD <span style="color:#fa582d">//</span> CYBER DEFENSE ARMY</h1>
+        <p class="text-xs text-slate-500">5 agents &middot; message bus &middot; state machine &middot; MITRE ATT&amp;CK &middot; no frameworks</p>
+      </div>
+    </div>
+    <form id="scan-form" class="flex flex-wrap items-center gap-2 text-xs">
+      <input id="target" class="panel px-3 py-2 w-72 text-slate-200 outline-none focus:border-orange-500" placeholder="target (default: local demo)">
+      <label class="flex items-center gap-1 text-slate-400" title="Required for anything outside localhost / RFC1918">
+        <input id="authorized" type="checkbox"> I am authorized to test this target
+      </label>
+      <button class="px-4 py-2 font-bold tracking-wider rounded text-black hover:brightness-110" style="background:#fa582d">LAUNCH SCAN</button>
+    </form>
+  </header>
+
+  <div id="banner" class="hidden panel px-4 py-2 mb-4 text-xs text-red-300 border-red-900"></div>
+
+  <section class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5 text-xs">
+    <div class="panel p-3"><div class="text-slate-500">SCAN</div><div id="k-scan" class="text-lg text-white">-</div></div>
+    <div class="panel p-3"><div class="text-slate-500">STATUS</div><div id="k-status" class="text-lg text-white">idle</div></div>
+    <div class="panel p-3"><div class="text-slate-500">TARGET</div><div id="k-target" class="text-lg text-white truncate">-</div></div>
+    <div class="panel p-3"><div class="text-slate-500">BUS MESSAGES</div><div id="k-bus" class="text-lg text-white">0</div></div>
+    <div class="panel p-3"><div class="text-slate-500">ELAPSED</div><div id="k-time" class="text-lg text-white">0s</div></div>
+  </section>
+
+  <section id="agents" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3 mb-5"></section>
+
+  <section class="grid grid-cols-1 xl:grid-cols-3 gap-3">
+    <div class="panel p-4 xl:col-span-2">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm tracking-widest text-white">INCIDENTS</h2>
+        <div class="text-[10px] flex gap-2 text-slate-400">
+          <span><span class="sev sev-red">9-10</span></span><span><span class="sev sev-orange">7-8</span></span>
+          <span><span class="sev sev-yellow">4-6</span></span><span><span class="sev sev-green">1-3</span></span>
+        </div>
+      </div>
+      <table class="w-full text-xs">
+        <thead class="text-slate-500 text-left"><tr><th class="py-1 w-20">SEV</th><th>ID</th><th>INCIDENT</th><th>MITRE ATT&amp;CK</th></tr></thead>
+        <tbody id="incidents"><tr><td colspan="4" class="py-6 text-center text-slate-600">no incidents yet</td></tr></tbody>
+      </table>
+      <h2 class="text-sm tracking-widest text-white mt-5 mb-3">VULNERABILITIES <span class="text-slate-500 text-[10px]">(risk = severity &times; exploitability &times; exposure)</span></h2>
+      <table class="w-full text-xs">
+        <thead class="text-slate-500 text-left"><tr><th class="py-1 w-20">RISK</th><th>VULNERABILITY</th><th>MITRE</th><th>MEMORY</th></tr></thead>
+        <tbody id="vulns"><tr><td colspan="4" class="py-6 text-center text-slate-600">available when the scan completes</td></tr></tbody>
+      </table>
+    </div>
+    <div class="panel p-4">
+      <h2 class="text-sm tracking-widest text-white mb-3">MESSAGE BUS <span class="text-slate-500 text-[10px]">live</span></h2>
+      <div id="bus" class="term !h-[520px] p-2"></div>
+    </div>
+  </section>
+
+  <footer class="text-center text-[10px] text-slate-600 mt-6">SHIELD scans only localhost / RFC1918 targets unless explicitly authorized. Inspired by Cortex XDR. Not a replacement for it.</footer>
+</div>
+
+<script>
+const ORDER = ["scout","sentinel","analyst","fixer","commander"];
+const STATES = ["IDLE","SCANNING","ANALYZING","REPORTING","WAITING","DONE"];
+const ICON = {scout:"◎", sentinel:"◉", analyst:"▣", fixer:"✚", commander:"♛"};
+const sevClass = n => n >= 9 ? "red" : n >= 7 ? "orange" : n >= 4 ? "yellow" : "green";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let scanId = new URLSearchParams(location.search).get("scan") || null, timer = null;
+
+function banner(msg){ const b=document.getElementById("banner"); b.textContent=msg||""; b.classList.toggle("hidden",!msg); }
+
+function renderAgents(agents){
+  const root = document.getElementById("agents");
+  root.innerHTML = ORDER.map(n => {
+    const a = agents?.[n] || {name:n, role:"", state:"IDLE", logs:[], current_action:"idle", restarts:0, seconds_in_state:0};
+    const idx = STATES.indexOf(a.state);
+    const dots = STATES.map((s,i)=>`<span class="dot ${i===idx?'on':i<idx?'past':''}" title="${s}"></span>`).join("");
+    const logs = a.logs.slice(-14).map(l=>`<div class="l-${l.level}"><span class="text-slate-600">${l.t}</span> ${esc(l.msg)}</div>`).join("");
+    const active = ["SCANNING","ANALYZING","REPORTING"].includes(a.state);
+    return `<div class="panel p-3 ${active?'glow-orange':''}">
+      <div class="flex items-center justify-between mb-1">
+        <div class="text-white font-bold tracking-wider">${ICON[n]} ${n.toUpperCase()}</div>
+        <span class="px-2 py-0.5 text-[10px] border rounded st-${a.state} ${active?'pulse':''}">${a.state}</span>
+      </div>
+      <div class="text-[10px] text-slate-500 h-4 truncate">${esc(a.role)}</div>
+      <div class="flex gap-1 my-2">${dots}</div>
+      <div class="text-[11px] text-slate-300 truncate">&gt; ${esc(a.current_action)}</div>
+      <div class="text-[10px] text-slate-600 mb-2">in state ${a.seconds_in_state}s &middot; restarts ${a.restarts}</div>
+      <div class="term p-2" data-agent="${n}">${logs || '<span class="text-slate-700">awaiting orders…</span>'}</div>
+    </div>`;
+  }).join("");
+  root.querySelectorAll(".term").forEach(t => t.scrollTop = t.scrollHeight);
+}
+
+function techs(m){ return (m||[]).map(t=>`<a class="underline decoration-dotted text-cyan-300" target="_blank" href="${esc(t.url)}">${esc(t.id)}</a> ${esc(t.name)}`).join("<br>"); }
+
+function renderIncidents(list){
+  const tb = document.getElementById("incidents");
+  if(!list || !list.length){ tb.innerHTML='<tr><td colspan="4" class="py-6 text-center text-slate-600">no incidents yet</td></tr>'; return; }
+  tb.innerHTML = list.map(i => `<tr class="row-${sevClass(i.severity)} border-b border-slate-800/60 align-top">
+    <td class="py-2 pl-2"><span class="sev sev-${sevClass(i.severity)}">${i.severity}</span></td>
+    <td class="text-slate-400">${esc(i.id)}</td>
+    <td class="pr-3"><div class="text-slate-100">${esc(i.title)}${i.correlated?' <span class="text-[10px] px-1 border border-orange-500 text-orange-400 rounded">CORRELATED</span>':''}</div>
+        <div class="text-slate-500">${esc(i.summary)}</div></td>
+    <td>${techs(i.mitre)}</td></tr>`).join("");
+}
+
+function renderVulns(report){
+  const tb = document.getElementById("vulns");
+  if(!report){ return; }
+  tb.innerHTML = report.vulnerabilities.map(v => `<tr class="row-${sevClass(v.risk)} border-b border-slate-800/60 align-top">
+    <td class="py-2 pl-2"><span class="sev sev-${sevClass(v.risk)}">${v.risk}</span></td>
+    <td class="pr-3"><div class="text-slate-100">${esc(v.title)}</div><div class="text-slate-500">${esc(v.fix.summary)}</div></td>
+    <td>${esc(v.mitre.id)}</td>
+    <td class="${v.memory.reappeared?'text-orange-400':'text-slate-500'}">${v.memory.reappeared?'REAPPEARED':'new'}</td></tr>`).join("");
+}
+
+function renderBus(recent){
+  const el = document.getElementById("bus");
+  el.innerHTML = (recent||[]).map(m => `<div><span class="text-slate-600">${m.timestamp.slice(11,19)}</span>
+    <span class="text-cyan-300">${m.from_agent}</span>→<span class="text-orange-300">${m.to_agent}</span>
+    <span class="text-slate-400">${m.type}</span> <span class="sev sev-${sevClass(m.severity)}" style="min-width:1.4rem;padding:0 3px">${m.severity}</span></div>`).join("");
+  el.scrollTop = el.scrollHeight;
+}
+
+async function poll(){
+  if(!scanId) return;
+  try{
+    const s = await (await fetch(`/scan/${scanId}/status`)).json();
+    document.getElementById("k-scan").textContent = s.scan_id;
+    document.getElementById("k-status").textContent = s.status;
+    document.getElementById("k-target").textContent = s.target;
+    document.getElementById("k-bus").textContent = s.bus.messages;
+    document.getElementById("k-time").textContent = s.elapsed_seconds + "s";
+    renderAgents(s.agents); renderIncidents(s.incidents); renderBus(s.bus.recent);
+    if(s.status === "completed"){
+      renderVulns(await (await fetch(`/scan/${scanId}/report`)).json());
+      clearInterval(timer); timer = null;
+    } else if(s.status === "failed"){ banner("Scan failed: " + s.warnings.join("; ")); clearInterval(timer); timer = null; }
+  }catch(e){ banner("Cannot reach the SHIELD API: " + e); }
+}
+
+function track(id){ scanId = id; history.replaceState(null,"","?scan="+id); clearInterval(timer); poll(); timer = setInterval(poll, 800); }
+
+document.getElementById("scan-form").addEventListener("submit", async ev => {
+  ev.preventDefault(); banner("");
+  const body = {target: document.getElementById("target").value.trim() || null, authorized: document.getElementById("authorized").checked};
+  const r = await fetch("/scan", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+  const j = await r.json();
+  if(!r.ok){ banner((r.status===403?"Guard refused target: ":"Error: ") + (j.detail||r.status)); return; }
+  document.getElementById("vulns").innerHTML='<tr><td colspan="4" class="py-6 text-center text-slate-600">available when the scan completes</td></tr>';
+  track(j.scan_id);
+});
+
+(async () => {
+  renderAgents(null);
+  const cfg = await (await fetch("/config")).json();
+  document.getElementById("target").placeholder = "default: " + cfg.demo_target + " (local demo)";
+  if(scanId) track(scanId);
+})();
+</script>
+</body>
+</html>

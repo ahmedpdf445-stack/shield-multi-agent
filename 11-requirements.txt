@@ -1,0 +1,6 @@
+fastapi>=0.110,<1
+uvicorn>=0.27,<1
+requests>=2.31,<3
+pydantic>=2.5,<3
+# Optional: only needed with SHIELD_BUS=redis
+# redis>=5
